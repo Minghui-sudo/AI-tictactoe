@@ -1,65 +1,238 @@
-import Image from "next/image";
+"use client";
+import { useState } from "react";
 
 export default function Home() {
+  const [board, setBoard] = useState(Array(9).fill(null));
+  const [gameOver, setGameOver] = useState(false);
+
+  const [score, setScore] = useState({
+    player: 0,
+    ai: 0,
+    draw: 0,
+  });
+
+  // 🔊 音效（100%稳定）
+  const playSound = (type: string) => {
+    if (typeof window === "undefined") return;
+
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === "click") osc.frequency.value = 600;
+    if (type === "ai") osc.frequency.value = 300;
+    if (type === "reset") osc.frequency.value = 800;
+
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+  };
+
+  const checkWinner = (b: any[]) => {
+    const lines = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+    for (let [a,b1,c] of lines) {
+      if (b[a] && b[a] === b[b1] && b[a] === b[c]) {
+        return b[a];
+      }
+    }
+    return null;
+  };
+
+  const handleClick = (index: number) => {
+    if (board[index] || gameOver) return;
+
+    playSound("click"); // 🔊 玩家
+
+    const newBoard = [...board];
+    newBoard[index] = "X";
+    setBoard(newBoard);
+
+    const winner = checkWinner(newBoard);
+
+    if (winner === "X") {
+      setScore((s) => ({ ...s, player: s.player + 1 }));
+      setGameOver(true);
+      return;
+    }
+
+    if (!newBoard.includes(null)) {
+      setScore((s) => ({ ...s, draw: s.draw + 1 }));
+      setGameOver(true);
+      return;
+    }
+
+    setTimeout(() => {
+      aiMove(newBoard);
+    }, 400);
+  };
+
+  const aiMove = (b: any[]) => {
+    const bestMove = minimax(b, "O").index;
+
+    if (bestMove !== undefined) {
+      const newBoard = [...b];
+      newBoard[bestMove] = "O";
+
+      playSound("ai"); // 🔊 AI
+
+      setBoard(newBoard);
+
+      const winner = checkWinner(newBoard);
+
+      if (winner === "O") {
+        setScore((s) => ({ ...s, ai: s.ai + 1 }));
+        setGameOver(true);
+        return;
+      }
+
+      if (!newBoard.includes(null)) {
+        setScore((s) => ({ ...s, draw: s.draw + 1 }));
+        setGameOver(true);
+      }
+    }
+  };
+
+  const minimax = (newBoard: any[], player: string) => {
+    const availSpots = newBoard
+      .map((v, i) => (v === null ? i : null))
+      .filter((v) => v !== null);
+
+    const winner = checkWinner(newBoard);
+
+    if (winner === "X") return { score: -10 };
+    if (winner === "O") return { score: 10 };
+    if (availSpots.length === 0) return { score: 0 };
+
+    let moves: any[] = [];
+
+    for (let i of availSpots) {
+      let move: any = {};
+      move.index = i;
+
+      newBoard[i] = player;
+
+      move.score =
+        player === "O"
+          ? minimax(newBoard, "X").score
+          : minimax(newBoard, "O").score;
+
+      newBoard[i] = null;
+      moves.push(move);
+    }
+
+    let bestMove = 0;
+
+    if (player === "O") {
+      let bestScore = -Infinity;
+      for (let i = 0; i < moves.length; i++) {
+        if (moves[i].score > bestScore) {
+          bestScore = moves[i].score;
+          bestMove = i;
+        }
+      }
+    } else {
+      let bestScore = Infinity;
+      for (let i = 0; i < moves.length; i++) {
+        if (moves[i].score < bestScore) {
+          bestScore = moves[i].score;
+          bestMove = i;
+        }
+      }
+    }
+
+    return moves[bestMove];
+  };
+
+  const winner = checkWinner(board);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div style={{
+      minHeight: "100vh",
+      background: "linear-gradient(to bottom right, #ffe4ec, #ffd6e0)",
+      display: "flex",
+      justifyContent: "center",
+      alignItems: "center"
+    }}>
+      <div style={{
+        background: "white",
+        padding: "30px",
+        borderRadius: "20px",
+        boxShadow: "0 10px 30px rgba(0,0,0,0.1)",
+        textAlign: "center"
+      }}>
+        <h1 style={{ color: "#ff4d88" }}>
+          💗 Minghui's AI Tic-Tac-Toe
+        </h1>
+
+        <p style={{ color: "#888" }}>
+          You (X) vs Smart AI (O)
+        </p>
+
+        {/* ✅ 计分 */}
+        <div style={{ margin: "10px", color: "#555" }}>
+          You: {score.player} | AI: {score.ai} | Draw: {score.draw}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, 90px)",
+          gap: "10px",
+          margin: "20px auto"
+        }}>
+          {board.map((cell, i) => (
+            <div
+              key={i}
+              onClick={() => handleClick(i)}
+              style={{
+                width: "90px",
+                height: "90px",
+                borderRadius: "15px",
+                background: "#fff0f5",
+                fontSize: "36px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer"
+              }}
+            >
+              {cell}
+            </div>
+          ))}
         </div>
-      </main>
+
+        <h2 style={{ color: "#ff4d88" }}>
+          {winner
+            ? `${winner} Wins!`
+            : gameOver
+            ? "It's a Draw!"
+            : "Your Turn"}
+        </h2>
+
+        <button
+          onClick={() => {
+            playSound("reset"); // 🔊
+            setBoard(Array(9).fill(null));
+            setGameOver(false);
+          }}
+          style={{
+            marginTop: "15px",
+            padding: "10px 20px",
+            borderRadius: "25px",
+            border: "none",
+            background: "#ff4d88",
+            color: "white",
+            cursor: "pointer"
+          }}
+        >
+          Restart
+        </button>
+      </div>
     </div>
   );
 }
